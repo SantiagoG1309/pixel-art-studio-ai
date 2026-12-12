@@ -297,12 +297,16 @@ class HomePage(ScrollPage):
         if character.document is not None:
             self.character_summary.setText(character.document.summary())
         else:
-            self.character_summary.setText("sin documento")
+            self.character_summary.setText("sin documento · pulsa Nuevo personaje")
         if image is not None:
             pix = pixmap_from_rgba(image)
+            self.preview.setText("")
             self.preview.setPixmap(
                 pix.scaled(160, 160, Qt.KeepAspectRatio, Qt.FastTransformation)
             )
+        else:
+            self.preview.clear()
+            self.preview.setText("sin vista previa\ncrea un personaje")
 
     def new_character(self) -> None:
         self.state.new_character()
