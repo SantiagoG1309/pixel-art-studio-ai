@@ -1,0 +1,31 @@
+# Entornos y caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Compilados
+build/
+dist/
+*.spec
+
+# Configuracion local
+.vscode/
+.idea/
+*.log
+errors.log
+
+# Datos generados por el estudio
+samples/
+exports/
+*.sqlite
+*.sqlite-journal
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
