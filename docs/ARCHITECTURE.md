@@ -10,8 +10,9 @@ cada capa y dónde tocar si quieres extenderlo.
 2. **Nada simulado.** Todo lo que la interfaz muestra (estado, métricas,
    progreso, exportaciones) sale de una operación real o se marca como
    «sin datos».
-3. **Qt solo en la UI.** `core`, `ai`, `anatomy`, `gfx`, `anim`, `qa`, `export`
-   y `db` son Python puro + NumPy/Pillow. Se pueden probar sin ventana.
+3. **Qt solo en la UI.** `core`, `ai`, `anatomy`, `gfx`, `anim`, `design`,
+   `qa`, `export` y `db` son Python puro + NumPy/Pillow. Se pueden probar sin
+   ventana.
 4. **Todo reversible.** El documento guarda capas, pila de deshacer y versiones;
    las operaciones destructivas se pueden deshacer y la base de datos se puede
    comprobar.
@@ -30,32 +31,55 @@ cada capa y dónde tocar si quieres extenderlo.
 │                     comparador, biblioteca, proyectos, ajustes   │
 ├──────────────────────────────────────────────────────────────────┤
 │ qa/            7 etapas, ciclos, métricas técnicas y visión       │
+│ design/        entender → preguntar → especificar → corregir      │
 │ export/        Unity, Godot 4, GameMaker y exportación genérica   │
 │ db/            SQLite: esquema, consultas y repositorio           │
 ├──────────────────────────────────────────────────────────────────┤
 │ anim/          planes de 10 puntos + generador de animaciones     │
 │ gfx/           transformaciones, rasterizador y personaje         │
-│ anatomy/       32 especies, esqueletos 2D y validación            │
+│ anatomy/       33 especies, esqueletos 2D y validación            │
 ├──────────────────────────────────────────────────────────────────┤
 │ ai/            cliente Ollama, modelos, esquemas y prompts        │
 │ core/          ajustes, imagen RGBA, paletas, documento, hojas    │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-## Flujo de un personaje
+## Flujo del diseñador
 
-1. La UI construye un `CharacterSpec` (especie, proporciones, cabeza, ropa,
-   rasgos, salida). Si el usuario usa IA, `ai/tasks.py` pide una especificación
-   JSON, `ai/schemas.py` la valida y `gfx.character.spec_from_ai` la convierte.
-   Cuando la IA no detalla extremidades, se heredan del perfil anatómico.
-2. `anatomy.skeleton.build_skeleton` elige el constructor según el arquetipo de
+`design/session.py` ejecuta el flujo completo sin Qt. La UI solo lanza el
+trabajo en un hilo y pinta los eventos que llegan (`phase`, `log`, `preview`,
+`measure`, `vision`, `correction`, `final`, `error`); no calcula nada por su
+cuenta.
+
+1. `analyse(request)` pide al modelo de texto un *brief* JSON con resumen,
+   especie, rasgos obligatorios, cosas a evitar y hasta 3 preguntas. Cada
+   pregunta debe traer motivo y 2–4 opciones; `ai/schemas.py` recorta lo que no
+   cumple y `design/session.py` normaliza especie, complexión, estilo, vista y
+   postura. Si no hay preguntas, se sigue sin interrumpir.
+2. Con las respuestas, `design(request, brief, answers)` pide la ficha técnica
+   (`ai/prompts.py`), la valida con `validate_character_spec` y la convierte con
+   `gfx.character.spec_from_ai`. Si la postura es bípeda y el encargo describe
+   un animal que debe ir de pie, se usa la especie `anthro` conservando orejas,
+   hocico, pelaje, cola y tono del animal.
+   El lienzo de entrega son 96×96 px con 88 px de alto y la ficha se normaliza
+   con `_designer_spec`. Si la ficha no detalla orejas ni hocico, se heredan del
+   perfil de la especie.
+3. `anatomy.skeleton.build_skeleton` elige el constructor según el arquetipo de
    la especie (bípedo, cuadrúpedo, aviar, serpentino, insectoide, acuático,
    híbrido o custom) y crea huesos con longitud, ángulo, grosor y profundidad.
-3. `gfx.character.CharacterRenderer` ajusta proporciones y complexión, resuelve
+4. `gfx.character.CharacterRenderer` ajusta proporciones y complexión, resuelve
    la pose y dibuja por capas (`contorno`, `cuerpo`, `ropa`, `detalles`,
    `accesorios`).
-4. `qa.pipeline.evaluate_character` mide el resultado y, si hay problemas
-   objetivos, propone correcciones y regenera (máximo 5 ciclos).
+5. Se mide con `qa.anatomy_checks` y `qa.technical`, y se revisa la imagen con
+   `qa.vision` (si hay modelo con visión). La puntuación combinada es
+   45 % anatomía + 55 % técnica, o 35/40/25 cuando hay revisión visual.
+6. Si quedan problemas objetivos o la visión baja de 80, se pide al modelo una
+   ficha corregida sobre la anterior. La respuesta se fusiona con la ficha
+   vigente (`_merge_nested`) para no perder datos y se vuelve a dibujar. Límite:
+   3 rondas (2 por defecto). Nunca se declara perfección: se entrega la mejor
+   ronda medida y se explica el criterio de parada.
+7. Los accesorios que el rasterizador no sabe dibujar se listan en el informe
+   como pendientes (`unsupported_accessories`); no se finge que existen.
 
 ### Sistema de coordenadas
 
@@ -105,8 +129,10 @@ Orden fijo, definido en `qa/pipeline.py`:
 6. **Corrección** — ajustes concretos y regeneración.
 7. **Validación** — veredicto con puntuación; nunca «perfecto».
 
-El límite de ciclos sale de `Settings.max_correction_cycles` (5 por defecto). El
-informe guarda historial, problemas objetivos y notas artísticas por separado.
+El límite de ciclos de `evaluate_character` sale de
+`Settings.max_correction_cycles` (5 por defecto). El Diseñador usa su propio
+límite de rondas (2 por defecto, 3 como máximo) y guarda las puntuaciones de
+cada una. El informe separa problemas objetivos y notas artísticas.
 
 ## Integración con IA
 
@@ -122,7 +148,9 @@ informe guarda historial, problemas objetivos y notas artísticas por separado.
   pesado a la vez. La UI nunca llama a Ollama desde el hilo principal.
 
 Tareas disponibles: personaje, plan de animación, crítica, análisis de hoja,
-comparación y edición de selección.
+comparación, edición de selección y el flujo del Diseñador (brief con preguntas,
+ficha, revisión y corrección), que vive en `design/session.py` y usa el mismo
+cliente, modelos y esquemas.
 
 ## Persistencia
 
@@ -162,8 +190,8 @@ reescalar:
 ## Pruebas e invariantes
 
 - `python -m compileall -q pixelart` debe pasar sin errores.
-- El *smoke test* carga las 9 páginas y ejecuta 24 interacciones reales con
-  `QT_QPA_PLATFORM=offscreen`, sin red obligatoria.
+- El *smoke test* carga las 9 páginas y ejecuta las interacciones reales de cada
+  una con `QT_QPA_PLATFORM=offscreen`, sin red obligatoria.
 - Invariantes que no se deben romper:
   - `pixelart/core`, `gfx`, `anim`, `qa`, `db`, `export` no importan PySide6.
   - La edición IA solo modifica la región seleccionada.

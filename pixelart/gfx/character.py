@@ -42,6 +42,34 @@ from .raster import (
 
 SKIN_SPECIES = {"human", "primate", "goblin", "demon"}
 
+# Accesorios que el rasterizador sabe dibujar. El resto se informa como no
+# disponible en vez de fingir que se ha dibujado.
+SUPPORTED_ACCESSORIES = {
+    "sword",
+    "espada",
+    "dagger",
+    "daga",
+    "staff",
+    "baston",
+    "wand",
+    "varita",
+    "shield",
+    "escudo",
+    "hat",
+    "sombrero",
+    "hood",
+    "capucha",
+    "backpack",
+    "mochila",
+    "lantern",
+    "linterna",
+    "lamp",
+    "lampara",
+    "farol",
+    "wings",
+    "alas",
+}
+
 BODY_TYPES = {
     "balanced": dict(head=1.0, legs=1.0, torso=1.0, width=1.0, muscle=0.0),
     "chibi": dict(head=1.38, legs=0.80, torso=0.95, width=1.12, muscle=-0.1),
@@ -464,15 +492,26 @@ class CharacterRenderer:
                     head_c,
                     squash=squash * 1.05,
                 )
-            # hocico
+            # hocico: sale de la cara en vez de quedar enterrado en la cabeza
             if spec.snout not in ("none", "") or self.profile.snout > 0.03:
-                sn = max(1.2, head_r_px * 0.45)
+                long_snout = spec.snout == "long" or self.profile.snout > 0.09
+                reach = 1.18 if long_snout else 0.98
+                drop = 0.34 if long_snout else 0.26
+                base = (cx + head_r_px * 0.42, cy + head_r_px * 0.14)
+                tip = (cx + head_r_px * reach, cy + head_r_px * drop)
+                draw_tapered(
+                    body,
+                    base,
+                    tip,
+                    head_r_px * 0.44,
+                    head_r_px * 0.22,
+                    head_c,
+                )
                 draw_blob(
                     body,
-                    (cx + head_r_px * 0.72, cy + head_r_px * 0.24),
-                    sn * 0.62,
-                    head_c,
-                    squash=0.72,
+                    tip,
+                    max(1.1, head_r_px * 0.15),
+                    pal.rgba("outline"),
                 )
             draw_ears(
                 body,
@@ -639,67 +678,117 @@ class CharacterRenderer:
         wdt = tf.radius(torso.w0) * 1.25
 
         if spec.cape:
-            # Capa colgando de los hombros hacia atras
-            x0, y0 = b
+            # Capa corta: cuelga de los hombros por detras y llega a la cadera.
             body_len = abs(a[1] - b[1])
             draw_tri(
                 img,
-                (x0 - wdt * 0.4, y0 + body_len * 0.05),
-                (x0 - wdt * 2.0, y0 + body_len * 0.95),
-                (x0 + wdt * 0.2, y0 + body_len * 0.8),
+                (a[0] - wdt * 0.85, a[1] + body_len * 0.04),
+                (b[0] - wdt * 1.45, b[1] + body_len * 0.38),
+                (b[0] - wdt * 0.55, b[1] + body_len * 0.22),
+                cloth_c,
+            )
+            draw_tri(
+                img,
+                (a[0] - wdt * 0.85, a[1] + body_len * 0.12),
+                (b[0] - wdt * 1.45, b[1] + body_len * 0.38),
+                (b[0] - wdt * 1.05, b[1] + body_len * 0.34),
                 cloth_s,
+            )
+            # cierre de la capa en el hombro
+            draw_blob(
+                img,
+                (a[0] - wdt * 0.10, a[1] + body_len * 0.06),
+                max(1.5, wdt * 0.14),
+                accent,
+                squash=0.8,
             )
 
         ctype = spec.clothing
         if ctype in ("tunic", "robe", "uniform", "tribal", "dress"):
-            # Torso cubierto de cadera a hombros
-            draw_tapered(img, a, b, wdt, wdt * 0.95, cloth_c)
-            skirt = wdt * (1.1 if ctype in ("tunic", "uniform", "tribal") else 1.9)
+            # Torso cubierto de hombros a cadera, con falda corta y cinturon.
+            draw_tapered(img, a, b, wdt * 0.92, wdt * 0.86, cloth_c)
+            skirt = wdt * (0.45 if ctype in ("tunic", "uniform", "tribal") else 0.9)
             draw_tapered(
                 img,
-                (a[0], a[1] - wdt * 0.2),
-                (a[0], a[1] + skirt),
-                wdt * 0.98,
-                wdt * 1.18,
+                (b[0], b[1] - wdt * 0.25),
+                (b[0], b[1] + skirt),
+                wdt * 0.86,
+                wdt * 0.94,
                 cloth_c,
             )
-            # cinturon a la altura de la cadera
-            by = round(a[1] - wdt * 0.15)
             draw_tapered(
                 img,
-                (a[0] - wdt, by),
-                (a[0] + wdt, by),
-                1.0,
-                1.0,
+                (b[0] - wdt * 0.92, b[1]),
+                (b[0] + wdt * 0.92, b[1]),
+                1.4,
+                1.4,
                 accent if ctype != "uniform" else cloth_s,
             )
         elif ctype in ("armor", "knight"):
-            draw_tapered(img, a, b, wdt * 1.12, wdt * 1.2, metal)
+            # Peto metalico hasta la cadera con hombreras y cinturon.
+            draw_tapered(img, a, b, wdt * 0.98, wdt * 0.9, metal)
+            body_len = abs(a[1] - b[1])
             draw_tapered(
                 img,
-                (a[0], a[1]),
-                (b[0], b[1] - abs(a[1] - b[1]) * 0.35),
-                wdt * 1.02,
-                wdt * 0.9,
+                (a[0], a[1] + body_len * 0.18),
+                (a[0], b[1] - body_len * 0.12),
+                wdt * 0.64,
+                wdt * 0.56,
+                shade(metal[:3], 1.16) + (255,),
+            )
+            for side in (-1, 1):
+                draw_blob(
+                    img,
+                    (a[0] + side * wdt * 0.92, a[1] + max(1, wdt * 0.1)),
+                    tf.radius(torso.w0) * 0.46,
+                    shade(metal[:3], 1.1) + (255,),
+                    squash=0.8,
+                )
+            draw_tapered(
+                img,
+                (b[0] - wdt * 0.96, b[1]),
+                (b[0] + wdt * 0.96, b[1]),
+                1.5,
+                1.5,
                 cloth_s,
             )
-            for k in (-0.4, 0.0, 0.4):
-                y = b[1] + (a[1] - b[1]) * (0.25 + k * 0.35)
-                draw_tapered(
-                    img,
-                    (b[0] - wdt * 0.9, y),
-                    (b[0] + wdt * 0.9, y),
-                    0.8,
-                    0.8,
-                    shade(metal[:3], 1.25) + (255,),
-                )
         elif ctype in ("leather", "hunter", "rogue"):
-            draw_tapered(img, a, b, wdt * 1.05, wdt, pal.rgba("body_shadow"))
-            for k in (0.3, 0.55, 0.8):
-                y = b[1] + (a[1] - b[1]) * k
-                draw_tapered(
-                    img, (b[0] - wdt * 0.8, y), (b[0] + wdt * 0.8, y), 0.7, 0.7, accent
-                )
+            # Chaleco de cuero tenido: peto oscuro, vivo claro y cinturon.
+            body_len = abs(a[1] - b[1])
+            draw_tapered(
+                img,
+                (a[0], a[1] + body_len * 0.12),
+                (b[0], b[1] + body_len * 0.01),
+                wdt * 0.99,
+                wdt * 0.89,
+                pal.rgba("outline"),
+            )
+            hide = shade(cloth_s[:3], 0.68) + (255,)
+            hide_light = shade(cloth_s[:3], 0.92) + (255,)
+            draw_tapered(
+                img,
+                (a[0], a[1] + body_len * 0.15),
+                (b[0], b[1] - body_len * 0.02),
+                wdt * 0.92,
+                wdt * 0.82,
+                hide,
+            )
+            draw_tapered(
+                img,
+                (a[0] + wdt * 0.36, a[1] + body_len * 0.20),
+                (b[0] + wdt * 0.30, b[1] - body_len * 0.06),
+                max(0.9, wdt * 0.10),
+                max(0.9, wdt * 0.08),
+                hide_light,
+            )
+            draw_tapered(
+                img,
+                (b[0] - wdt * 0.9, b[1]),
+                (b[0] + wdt * 0.9, b[1]),
+                1.3,
+                1.3,
+                accent,
+            )
         elif ctype in ("pants", "pantalones"):
             for name, seg in pose.items():
                 if seg.role in ("thigh", "shin") and _side_of(name) != "R":
@@ -714,8 +803,8 @@ class CharacterRenderer:
         elif ctype not in ("none", ""):
             draw_tapered(img, a, b, wdt * 1.05, wdt, cloth_c)
 
-        # Capucha / casco
-        if spec.helmet or ctype in ("knight", "armor"):
+        # Casco solo si se pidio: no se inventa equipo.
+        if spec.helmet:
             hx, hy = head_center
             r = head_r
             draw_blob(img, (hx, hy - r * 0.35), r * 1.08, metal, squash=0.95)
@@ -800,6 +889,57 @@ class CharacterRenderer:
                     (head_center[0] - head_r * 1.2, head_center[1] + head_r * 1.8),
                     head_r * 0.7,
                     wood,
+                )
+            elif key in ("lantern", "linterna", "lamp", "lampara", "farol"):
+                # Farol de mano: marco metalico, cristal encendido y asa.
+                lx, ly = anchor
+                half = max(3.0, tf.scale * 0.055)
+                top = ly - half * 0.9
+                bottom = ly + half * 0.9
+                glass = (255, 219, 122, 255)
+                draw_tapered(
+                    img, (lx, top), (lx, bottom), half * 0.52, half * 0.52, glass
+                )
+                for side in (-1, 1):
+                    draw_tapered(
+                        img,
+                        (lx + side * half * 0.62, top),
+                        (lx + side * half * 0.62, bottom),
+                        0.7,
+                        0.7,
+                        metal,
+                    )
+                    draw_tapered(
+                        img,
+                        (lx + side * half * 0.45, top - half * 0.5),
+                        (lx + side * half * 0.45, top),
+                        0.6,
+                        0.6,
+                        metal,
+                    )
+                draw_tapered(
+                    img,
+                    (lx - half * 0.85, top),
+                    (lx + half * 0.85, top),
+                    1.0,
+                    1.0,
+                    metal,
+                )
+                draw_tapered(
+                    img,
+                    (lx - half * 0.85, bottom),
+                    (lx + half * 0.85, bottom),
+                    1.0,
+                    1.0,
+                    metal,
+                )
+                draw_tapered(
+                    img,
+                    (lx - half * 0.45, top - half * 0.5),
+                    (lx + half * 0.45, top - half * 0.5),
+                    0.7,
+                    0.7,
+                    metal,
                 )
             elif key in ("wings", "alas"):
                 draw_tri(
@@ -925,4 +1065,10 @@ def spec_from_ai(data: dict, *, defaults: dict | None = None) -> CharacterSpec:
         resolution=int(d.get("resolution", 64)),
         seed=int(d.get("seed", 0)),
     )
+    # Orejas y hocico son anatomia de la especie: si la ficha no los detalla,
+    # se heredan del perfil en vez de dejar un animal sin orejas ni morro.
+    if spec.ears in ("none", "") and profile.ears not in ("none", ""):
+        spec.ears = profile.ears
+    if spec.snout in ("none", "") and profile.snout > 0.03:
+        spec.snout = "short" if profile.snout < 0.09 else "long"
     return spec

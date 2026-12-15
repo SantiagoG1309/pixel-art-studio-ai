@@ -205,7 +205,7 @@ def evaluate_character(
             compare_text = technical.metrics_text(metrics)
         report.stages.append(Stage("comparacion", True, compare_text))
 
-        score = _combined_score(anatomy, tech, review)
+        score = combined_score(anatomy, tech, review)
         report.cycles.append(
             {
                 "cycle": cycle,
@@ -333,7 +333,7 @@ def evaluate_animation(
             compare_text = "primer ciclo, sin referencia"
         report.stages.append(Stage("comparacion", True, compare_text))
 
-        score = _combined_score(anatomy, tech, review)
+        score = combined_score(anatomy, tech, review)
         report.cycles.append(
             {
                 "cycle": cycle,
@@ -403,13 +403,33 @@ def _animation_corrections(
     return actions
 
 
-def _combined_score(
+def combined_score(
     anatomy: AnatomyReport,
     tech: technical.TechnicalReport,
     review: vision.VisionReview,
 ) -> int:
+    """Puntuacion combinada: lo medido manda, la vision solo matiza.
+
+    Si el modelo respondio sin una puntuacion numerica, no se inventa un 50:
+    se puntua solo con anatomia y tecnica.
+    """
     parts = [anatomy.score * 0.45 + tech.score * 0.55]
-    if review.available:
-        vision_score = float(review.critique.get("score", 50) or 50)
+    vision_score = vision_score_of(review)
+    if vision_score is not None:
         parts = [anatomy.score * 0.35 + tech.score * 0.40 + vision_score * 0.25]
     return int(max(0, min(100, round(parts[0]))))
+
+
+def vision_score_of(review: vision.VisionReview) -> float | None:
+    """Puntuacion visual real, o ``None`` si el modelo no dio una."""
+    if not review.available:
+        return None
+    raw = review.critique.get("score")
+    try:
+        return max(0.0, min(100.0, float(raw)))
+    except (TypeError, ValueError):
+        return None
+
+
+# Compatibilidad con el nombre interno historico.
+_combined_score = combined_score

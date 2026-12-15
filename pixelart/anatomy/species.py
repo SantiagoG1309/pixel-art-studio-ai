@@ -910,6 +910,35 @@ FANTASY = [
         hue=0.5,
         special=("libre",),
     ),
+    _p(
+        id="anthro",
+        name="Antropomorfo",
+        family="fantasy",
+        archetype="biped",
+        description=(
+            "Bipedo erguido que conserva orejas, hocico y cola del animal de "
+            "origen. Es la base correcta para un animal humanoide."
+        ),
+        locomotion=("walk", "run", "jump"),
+        supports=2,
+        head=0.135,
+        neck=0.035,
+        torso=0.30,
+        torso_w=0.17,
+        leg=0.45,
+        arm=0.40,
+        tail_len=0.22,
+        tail_segments=2,
+        snout=0.05,
+        ears="pointed",
+        stride=1.0,
+        bounce=1.0,
+        spine_flex=0.25,
+        muscle=0.5,
+        hue=0.07,
+        special=("rasgos_animales", "cola_expresiva", "orejas_expresivas"),
+        stages=("contacto", "apoyo", "paso", "elevacion"),
+    ),
 ]
 
 ALL: list[SpeciesProfile] = (
@@ -970,6 +999,12 @@ _ALIASES = {
     "hibrido": "hybrid",
     "inventado": "custom",
     "custom_species": "custom",
+    "antropomorfo": "anthro",
+    "antro": "anthro",
+    "anthro": "anthro",
+    "kemono": "anthro",
+    "animal_humanoide": "anthro",
+    "furro": "anthro",
 }
 
 

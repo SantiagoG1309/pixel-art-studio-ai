@@ -12,7 +12,7 @@ difusión, ni servicios en la nube, ni resultados simulados.
 | Página | Qué hace |
 | --- | --- |
 | **Inicio** | Estado real de Ollama y de la RAM, personaje activo, proyectos recientes y flujo de trabajo en 10 fases. |
-| **Diseñador** | Ficha técnica, proporciones, anatomía por especie, preview en vivo, generación manual o asistida por IA y autocorrección en 7 etapas. |
+| **Diseñador** | Un solo cuadro de prompt: analiza el encargo, pregunta lo que falta, dibuja, se revisa con el modelo de visión y corrige hasta 3 rondas. Todo el proceso se ve en vivo. |
 | **Estudio de animaciones** | Plan de 10 puntos, poses generadas sobre el esqueleto, reproducción con bucle, edición fotograma a fotograma y exportación de la hoja. |
 | **Pixel Art Editor** | Lápiz, borrador, línea, rectángulo, relleno, cuentagotas y selección; capas con opacidad, deshacer/rehacer, simetría, rejilla y edición IA **solo dentro de la selección**. |
 | **Sprite Sheet Player** | Carga una hoja, detecta la rejilla automáticamente (o a mano), reordena fotogramas, comprueba el bucle y exporta. |
@@ -28,17 +28,42 @@ cargados, RAM, cola de tareas, evaluación y historial.
 
 ![Diseñador](docs/screenshots/designer.png)
 
-La biblioteca anatómica cubre **32 especies en 6 familias** (mamíferos, aves,
+La biblioteca anatómica cubre **33 especies en 6 familias** (mamíferos, aves,
 reptiles, anfibios, artrópodos y fantasía), cada una con su arquetipo
 (bípedo, cuadrúpedo, aviar, serpentino, insectoide, acuático, híbrido o custom),
 número de apoyos, locomoción y proporciones. El esqueleto se construye con esos
-datos y luego se ajusta con las proporciones del formulario.
+datos.
 
-La ficha técnica muestra especie, arquetipo, vista, proporciones, extremidades,
-cabeza, rostro, detalles y salida. La autoevaluación recorre 7 etapas
-(generación → anatómica → visual → técnica → comparación → corrección →
-validación), con un máximo configurable de 5 ciclos. **Nunca declara
-perfección**: distingue problemas medidos de decisiones artísticas.
+Escribes la idea una vez y el **Diseñador** hace el resto:
+
+1. **Entender** — el modelo de texto separa lo que el encargo ya dice de lo que
+   falta, y redacta un resumen con lo obligatorio y lo que hay que evitar.
+2. **Preguntar** — si hay una decisión que cambia el resultado, la app la
+   pregunta (máximo 3) con opciones, texto libre o «decide la IA». Si no hay
+   dudas reales, no pregunta nada.
+3. **Especificar** — el modelo convierte el encargo en una ficha técnica con
+   valores que el motor sabe dibujar.
+4. **Dibujar** — el rasterizador propio construye el sprite por capas.
+5. **Mirarse** — la imagen renderizada se revisa con el modelo de visión y se
+   miden anatomía y píxeles.
+6. **Corregir** — los problemas medidos vuelven al modelo, que ajusta la ficha;
+   se vuelve a dibujar (2 rondas por defecto, 3 como máximo).
+7. **Entregar** — se elige la mejor ronda medida. La app **nunca declara
+   perfección**: separa errores objetivos de decisiones artísticas y muestra
+   la puntuación real con el criterio de parada.
+
+Si el encargo pide que un animal vaya de pie («un caballero zorro»), se dibuja
+con la especie `anthro`: conserva orejas, hocico, pelaje y cola del animal y se
+sostiene sobre dos piernas. Es una decisión del motor, no de la IA. Si la ficha
+no detalla orejas ni hocico, se heredan del perfil anatómico de la especie para
+que el animal no pierda sus rasgos. El lienzo de entrega es 96×96 px con el
+sprite a 88 px de alto.
+
+La ficha técnica, la evaluación por ronda y las miniaturas de cada iteración
+quedan a la vista. La autoevaluación conserva las 7 etapas (generación →
+anatómica → visual → técnica → comparación → corrección → validación) y guarda
+las puntuaciones por ronda. Si el motor aún no dibuja un accesorio pedido, se
+lista como pendiente en la evaluación en vez de fingir que está.
 
 ### Animación
 
@@ -124,9 +149,9 @@ pixel-art-studio
 
 ## Flujo rápido
 
-1. **Diseñador** → elige especie, ajusta proporciones y pulsa *Generar sprite*.
-   Con Ollama encendido, *Generar con IA* convierte una descripción en la ficha
-   y la especificación.
+1. **Diseñador** → escribe la idea y pulsa *Diseñar* (Ctrl+Enter). Responde las
+   preguntas si aparecen y mira el proceso: cada ronda, su puntuación y el
+   entregable final.
 2. **Estudio de animaciones** → elige acción, fotogramas y FPS; *Replanificar*
    crea el plan de 10 puntos y *Generar animación* dibuja las poses.
 3. **Pixel Art Editor** → retoca capas, selecciona una zona y usa *Editar con IA*

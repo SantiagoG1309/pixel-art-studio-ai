@@ -78,9 +78,7 @@ class AssistPanel(QFrame):
         self.refresh_btn = button(
             "Refrescar", kind="Ghost", on_click=self.state.refresh_models
         )
-        self.cancel_btn = button(
-            "Cancelar", kind="Ghost", on_click=self.state.tasks.cancel_all
-        )
+        self.cancel_btn = button("Cancelar", kind="Ghost", on_click=self._cancel)
         self.cancel_btn.setEnabled(False)
         row.addWidget(self.refresh_btn)
         row.addWidget(self.cancel_btn)
@@ -111,6 +109,7 @@ class AssistPanel(QFrame):
         state.task_finished.connect(lambda *_: self.refresh_tasks())
         state.task_failed.connect(lambda *_: self.refresh_tasks())
         state.busy_changed.connect(self.on_busy)
+        state.evaluation_ready.connect(self.show_evaluation)
         self.refresh()
         self.refresh_tasks()
 
@@ -185,6 +184,11 @@ class AssistPanel(QFrame):
 
     def on_busy(self, busy: bool) -> None:
         self.task_progress.setVisible(busy)
+        self.refresh_tasks()
+
+    def _cancel(self) -> None:
+        self.state.tasks.cancel_all()
+        self.state.cancel_requested.emit()
         self.refresh_tasks()
 
     def show_evaluation(self, report: dict) -> None:

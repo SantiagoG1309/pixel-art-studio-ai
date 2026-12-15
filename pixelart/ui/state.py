@@ -64,6 +64,8 @@ class AppState(QObject):
     status_message = Signal(str)
     toast = Signal(str)
     busy_changed = Signal(bool)
+    cancel_requested = Signal()
+    evaluation_ready = Signal(object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)

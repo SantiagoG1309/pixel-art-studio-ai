@@ -156,6 +156,67 @@ def as_dict(value: Any) -> dict[str, Any]:
 # ----------------------------------------------------------------------
 # Esquemas de dominio
 # ----------------------------------------------------------------------
+def validate_design_brief(data: dict[str, Any]) -> dict[str, Any]:
+    """Normaliza el analisis de un encargo y sus preguntas de aclaracion.
+
+    Solo se aceptan preguntas con dos o mas opciones concretas: una pregunta
+    sin opciones no ayuda al usuario y se descarta.
+    """
+    questions: list[dict[str, Any]] = []
+    raw = data.get("questions") or data.get("preguntas") or []
+    if isinstance(raw, dict):
+        raw = [raw]
+    if isinstance(raw, list):
+        for index, item in enumerate(raw):
+            if len(questions) >= 3:
+                break
+            if not isinstance(item, dict):
+                continue
+            question = as_str(item.get("question") or item.get("text"), "", 240)
+            if not question:
+                continue
+            options = as_str_list(
+                item.get("options") or item.get("opciones"), limit=4, max_len=120
+            )
+            if len(options) < 2:
+                continue
+            questions.append(
+                {
+                    "id": as_str(item.get("id"), f"q{index + 1}", 24),
+                    "question": question,
+                    "why": as_str(item.get("why") or item.get("reason"), "", 240),
+                    "options": options,
+                    "allow_custom": as_bool(item.get("allow_custom"), True),
+                }
+            )
+    return {
+        "summary": as_str(data.get("summary") or data.get("resumen"), "", 400),
+        "species_id": as_str(data.get("species_id"), "human", 64).lower(),
+        "species_reason": as_str(
+            data.get("species_reason") or data.get("reason"), "", 300
+        ),
+        "role": as_str(data.get("role") or data.get("funcion"), "", 120),
+        "mood": as_str(data.get("mood") or data.get("tono"), "", 120),
+        "must_have": as_str_list(
+            data.get("must_have") or data.get("required"), limit=10, max_len=160
+        ),
+        "avoid": as_str_list(
+            data.get("avoid") or data.get("evitar"), limit=10, max_len=160
+        ),
+        "body_type": as_str(data.get("body_type"), "balanced", 32).lower(),
+        "style": as_str(data.get("style"), "pixel", 32).lower(),
+        "perspective": as_str(data.get("perspective"), "three_quarter", 32).lower(),
+        "expression": as_str(data.get("expression"), "neutral", 32).lower(),
+        "palette_hint": as_str(
+            data.get("palette_hint") or data.get("palette"), "", 200
+        ),
+        "stance": as_str(data.get("stance"), "", 24).lower(),
+        "confidence": as_float(data.get("confidence"), 0.6, 0.0, 1.0),
+        "questions": questions,
+        "notes": as_str(data.get("notes"), "", 600),
+    }
+
+
 def validate_character_spec(
     data: dict[str, Any], base: dict[str, Any] | None = None
 ) -> tuple[dict[str, Any], list[str]]:

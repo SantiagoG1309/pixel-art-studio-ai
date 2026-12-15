@@ -71,7 +71,7 @@ Devuelve exactamente este esquema:
   "expression": "neutral|happy|angry|sad|surprised|focused|smug|scared",
   "description": "resumen de una frase",
   "palette_name": "auto o una paleta integrada",
-  "hue": 0.0,
+  "hue": 0.08,
   "proportions": {{"head": 1.0, "torso": 1.0, "legs": 1.0, "arms": 1.0,
                    "build": 1.0, "muscle": 0.5}},
   "head": {{"shape": "round|oval|long|square|wide", "size": 1.0,
@@ -91,6 +91,206 @@ Devuelve exactamente este esquema:
   "confidence": 0.0,
   "notes": "limitaciones o dudas"
 }}"""
+
+
+# ----------------------------------------------------------------------
+# Diseno por prompt unico (entender -> preguntar -> ficha -> corregir)
+# ----------------------------------------------------------------------
+DESIGN_BRIEF_SCHEMA = """{
+  "summary": "una frase que resuma el personaje pedido",
+  "species_id": "una especie del catalogo",
+  "species_reason": "por que esa especie encaja con el encargo",
+  "role": "funcion o arquetipo (guardian, explorador, jefe...)",
+  "mood": "tono emocional del personaje",
+  "must_have": ["elementos que el usuario pidio de forma explicita"],
+  "avoid": ["cosas que el usuario rechazo o que romperian el encargo"],
+  "body_type": "balanced|chibi|heroic|slender|bulky|child",
+  "style": "pixel|clean|chunky|minimal|detailed",
+  "perspective": "side|three_quarter|front",
+  "expression": "neutral|happy|angry|sad|surprised|focused|smug|scared",
+  "palette_hint": "idea de paleta descrita con palabras",
+  "stance": "biped|quadruped|serpentine|flying|aquatic|custom",
+  "confidence": 0.0,
+  "questions": [
+    {"id": "q1", "question": "pregunta corta y concreta",
+     "why": "que cambia en el diseno segun la respuesta",
+     "options": ["opcion A", "opcion B"], "allow_custom": true}
+  ],
+  "notes": "supuestos o riesgos que detectaste"
+}"""
+
+DESIGN_SPEC_SCHEMA = """{
+  "species_id": "una del catalogo",
+  "body_type": "balanced|chibi|heroic|slender|bulky|child",
+  "style": "pixel|clean|chunky|minimal|detailed",
+  "perspective": "side|three_quarter|front",
+  "expression": "neutral|happy|angry|sad|surprised|focused|smug|scared",
+  "description": "resumen de una frase de lo que se va a dibujar",
+  "palette_name": "auto",
+  "hue": 0.08,
+  "proportions": {"head": 1.0, "torso": 1.0, "legs": 1.0, "arms": 1.0,
+                  "build": 1.0, "muscle": 0.5},
+  "head": {"shape": "round|oval|long|square|wide", "size": 1.0,
+           "ears": "none|round|pointy|long|feather|fin|antenna",
+           "snout": "none|short|long|beak|flat",
+           "horns": "none|small|curved|antlers"},
+  "eyes": {"count": 2, "style": "round|slit|glow|big", "color": "#rrggbb o vacio"},
+  "mouth": {"style": "line|smile|frown|open|fangs|beak"},
+  "fur": {"enabled": false, "pattern": "plain|spots|stripes|belly", "length": "short|long"},
+  "scales": {"enabled": false, "pattern": "plain|scales|bands"},
+  "clothing": {"type": "none|tunic|robe|armor|leather|uniform|dress|tribal|pants",
+               "colors": "", "cape": false, "helmet": false},
+  "accessories": ["hasta 6 objetos"],
+  "traits": ["solo rasgos escritos literalmente por el usuario"],
+  "limbs": {"legs": 2, "arms": 2, "wings": 0, "tail": 0},
+  "height_px": 48,
+  "resolution": 64,
+  "seed": 0,
+  "confidence": 0.0,
+  "notes": "limitaciones o dudas"
+}"""
+
+
+def design_brief_system_prompt() -> str:
+    return (
+        BASE_RULES
+        + "\nCatalogo de especies disponibles:\n"
+        + _species_catalog()
+        + """
+
+Tu trabajo en esta fase es entender el encargo, no dibujarlo.
+- Extrae solo lo que el usuario escribio o lo que se deduce sin riesgo.
+- Pregunta UNICAMENTE cuando la respuesta cambie de forma visible el diseno
+  (especie, silueta, equipo, epoca, tono). Nunca preguntes por cosas que
+  puedes resolver con criterio propio (semilla, numero exacto de tonos).
+- Maximo 3 preguntas, cada una con 2 a 4 opciones concretas y excluyentes.
+- Si el encargo ya es claro, devuelve "questions": [].
+- No escribas preguntas cuya respuesta ya este en el encargo.
+- Antes de preguntar, comprueba si el catalogo o el sentido comun ya resuelven
+  la duda (por ejemplo, "zorro" es el zorro terrestre del catalogo). No
+  preguntes por taxonomia ni por la variante de una especie que ya esta en el
+  catalogo: si dice "zorro", es el zorro del catalogo. No preguntes por
+  detalles tecnicos que decide el motor.
+- "stance" describe como se sostiene el personaje: un caballero, guerrero o
+  aldeano es bipedo aunque tenga rasgos de animal; una criatura que camina a
+  cuatro patas es cuadrupeda; un ave que vuela es "flying"; una serpiente es
+  "serpentine".
+"""
+    )
+
+
+def design_brief_user_prompt(
+    request: str, *, resolution: int = 64, height_px: int = 48
+) -> str:
+    return f"""Encargo del usuario:
+\"\"\"{request}\"\"\"
+
+Lienzo previsto: {resolution}x{resolution} px · altura del sprite {height_px} px.
+
+Analiza el encargo y devuelve exactamente este esquema:
+{DESIGN_BRIEF_SCHEMA}
+
+Recuerda: preguntas solo si son imprescindibles para no equivocarte."""
+
+
+def design_spec_user_prompt(
+    request: str,
+    *,
+    brief: dict,
+    answers: dict[str, str],
+    resolution: int = 64,
+    height_px: int = 48,
+) -> str:
+    must = brief.get("must_have") or []
+    avoid = brief.get("avoid") or []
+    answer_lines = (
+        "\n".join(f"- {question}: {answer}" for question, answer in answers.items())
+        if answers
+        else "- ninguna: decide tu con criterio y no inventes rasgos nuevos"
+    )
+    return f"""Convierte este encargo en una ficha tecnica de pixel art.
+
+Encargo literal: "{request}"
+
+Analisis previo:
+- resumen: {brief.get("summary", "")}
+- especie: {brief.get("species_id", "human")} ({brief.get("species_reason", "")})
+- funcion: {brief.get("role", "")} · tono: {brief.get("mood", "")}
+- obligatorio: {"; ".join(must) if must else "lo que diga el encargo"}
+- evitar: {"; ".join(avoid) if avoid else "nada declarado"}
+- paleta sugerida: {brief.get("palette_hint", "libre")}
+
+Decisiones que el usuario ya tomo:
+{answer_lines}
+
+Pautas:
+- parte de complexion {brief.get("body_type", "balanced")}, estilo
+  {brief.get("style", "pixel")}, vista {brief.get("perspective", "three_quarter")},
+  expresion {brief.get("expression", "neutral")}, postura {brief.get("stance", "biped")}.
+- Si la postura es "biped" y el encargo describe un animal reconocible
+  (zorro, lobo, gato, ave...), usa species_id "anthro": un animal erguido que
+  conserva orejas, hocico, pelaje/escamas y cola. En "limbs" pon 2 piernas y
+  2 brazos. No uses "custom" para un animal que existe en el catalogo.
+- "accessories" solo objetos que el personaje lleva puestos o en la mano
+  (linterna, bolsa, arma, capa). Nunca escenario: faro, rocas, agua, algas,
+  suelo o edificios no son accesorios.
+- La capa va en clothing.cape (true/false), nunca en accessories; el casco va
+  en clothing.helmet. No repitas la capa ni el casco como accesorio.
+- "hue" solo si el encargo pide un color concreto; si no, deja 0.08 y manda el
+  tono natural de la especie.
+- Usa las orejas reales del animal (zorro y lobo: pointy; conejo: long). No las
+  cambies por round salvo que el encargo lo pida.
+- "armadura ligera" se resuelve con clothing "leather" y helmet false; reserva
+  "armor" para armaduras pesadas. Si el encargo no pide casco, helmet false.
+- "description" resume el personaje en una frase; no describe el escenario.
+- "traits" solo puede contener rasgos escritos literalmente por el usuario.
+- Respeta la anatomia de la especie: no fuerces morfologia humana.
+- Lienzo {resolution}x{resolution} px, altura del sprite {height_px} px.
+- Las proporciones son multiplicadores: 1.0 es la referencia de la especie.
+
+Devuelve exactamente este esquema, completo:
+{DESIGN_SPEC_SCHEMA}"""
+
+
+def design_revision_user_prompt(
+    *,
+    request: str,
+    brief: dict,
+    answers: dict[str, str],
+    spec_json: str,
+    findings: str,
+    scores: str,
+) -> str:
+    answer_lines = (
+        "\n".join(f"- {question}: {answer}" for question, answer in answers.items())
+        if answers
+        else "- sin preguntas: el usuario delego las decisiones"
+    )
+    return f"""Corrige esta ficha de personaje de pixel art usando SOLO los
+problemas medidos y la critica visual. No cambies lo que ya funciona.
+
+Encargo original: "{request}"
+Resumen: {brief.get("summary", "")}
+Respuestas del usuario:
+{answer_lines}
+
+Ficha actual (JSON):
+{spec_json}
+
+Puntuaciones de la ronda: {scores}
+
+Problemas detectados:
+{findings or "ninguno medido"}
+
+Reglas de la correccion:
+- Manten la especie, el numero de extremidades y los rasgos del usuario.
+- Corrige solo los parametros relacionados con los problemas listados.
+- Si un problema es una decision artistica, no lo toques.
+- No inventes accesorios ni rasgos nuevos.
+- Devuelve la ficha COMPLETA con el mismo esquema JSON, sin markdown.
+
+Esquema:
+{DESIGN_SPEC_SCHEMA}"""
 
 
 def animation_system_prompt() -> str:

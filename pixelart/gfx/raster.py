@@ -461,20 +461,28 @@ def draw_ears(
     img: np.ndarray, head_center: Vec, r: float, ears: str, color, inner
 ) -> None:
     cx, cy = head_center
+    # La IA a veces escribe "pointed"; el rasterizador usa "pointy".
+    ears = {"pointed": "pointy", "triangular": "pointy", "orejas": "pointy"}.get(
+        ears, ears
+    )
     if ears in ("pointy", "horns", "long"):
-        h = r * (0.9 if ears == "long" else 0.6)
+        # Orejas grandes que sobresalen de la silueta: si nacen demasiado
+        # abajo solo asoma la punta y parecen cuernos.
+        # Orejas anchas con punta alta: una base estrecha parece un cuerno.
+        h = r * {"long": 1.35, "horns": 0.75}.get(ears, 0.95)
+        inner_c = inner if ears == "horns" else shade(color[:3], 0.72) + (255,)
         draw_tri(
             img,
-            (cx - r * 0.4, cy - r * 0.6),
-            (cx - r * 0.05, cy - r * 0.6 - h),
-            (cx + r * 0.1, cy - r * 0.5),
+            (cx - r * 0.86, cy - r * 0.42),
+            (cx - r * 0.58, cy - r * 0.42 - h),
+            (cx - r * 0.30, cy - r * 0.62),
             color,
         )
         draw_tri(
             img,
-            (cx + r * 0.15, cy - r * 0.62),
-            (cx + r * 0.55, cy - r * 0.6 - h * 0.85),
-            (cx + r * 0.62, cy - r * 0.45),
+            (cx + r * 0.02, cy - r * 0.66),
+            (cx + r * 0.30, cy - r * 0.52 - h),
+            (cx + r * 0.58, cy - r * 0.44),
             color,
         )
         if ears == "horns":
@@ -484,6 +492,22 @@ def draw_ears(
                 (cx + r * 0.35, cy - r * 1.35),
                 (cx + r * 0.45, cy - r * 0.7),
                 inner,
+            )
+        else:
+            # interior de la oreja, en el mismo tono oscurecido del pelaje
+            draw_tri(
+                img,
+                (cx - r * 0.74, cy - r * 0.46),
+                (cx - r * 0.58, cy - r * 0.46 - h * 0.58),
+                (cx - r * 0.42, cy - r * 0.58),
+                inner_c,
+            )
+            draw_tri(
+                img,
+                (cx + r * 0.14, cy - r * 0.62),
+                (cx + r * 0.30, cy - r * 0.56 - h * 0.55),
+                (cx + r * 0.46, cy - r * 0.48),
+                inner_c,
             )
     elif ears == "floppy":
         draw_blob(img, (cx - r * 0.55, cy + r * 0.15), r * 0.32, color, squash=1.5)

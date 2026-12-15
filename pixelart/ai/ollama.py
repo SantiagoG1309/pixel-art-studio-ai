@@ -247,6 +247,7 @@ class OllamaClient:
         keep_alive: str | int = "10m",
         timeout: int | None = None,
         images: list[str] | None = None,
+        think: bool | None = None,
     ) -> dict[str, Any]:
         """Una llamada de chat sin streaming. ``images`` = base64 PNG."""
         msgs = [dict(m) for m in messages]
@@ -269,6 +270,8 @@ class OllamaClient:
         }
         if json_format:
             payload["format"] = "json"
+        if think is not None:
+            payload["think"] = bool(think)
         return self._request("/api/chat", payload, timeout=timeout)
 
     def chat_text(self, model: str, messages, **kwargs) -> str:

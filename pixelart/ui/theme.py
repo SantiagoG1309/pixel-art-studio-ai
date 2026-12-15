@@ -198,6 +198,41 @@ QPushButton#Tool:checked {{
     color: {c["accent_hi"]};
 }}
 
+/* ---- miniaturas y opciones ---- */
+QToolButton {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 4px;
+    color: {c["text_faint"]};
+    font-size: 10px;
+}}
+QToolButton:hover {{
+    background-color: {c["panel_alt"]};
+    border-color: {c["border"]};
+    color: {c["text_dim"]};
+}}
+QToolButton:checked {{
+    background-color: {c["accent_soft"]};
+    border-color: {c["accent"]};
+    color: {c["accent_hi"]};
+}}
+QRadioButton {{
+    spacing: 8px;
+    padding: 4px 2px;
+    color: {c["text_dim"]};
+}}
+QRadioButton:hover {{ color: {c["text"]}; }}
+QRadioButton::indicator {{
+    width: 14px; height: 14px; border-radius: 7px;
+    border: 1px solid {c["border_hi"]};
+    background: {c["bg_alt"]};
+}}
+QRadioButton::indicator:checked {{
+    border: 4px solid {c["accent"]};
+    background: {c["text"]};
+}}
+
 /* ---- inputs ---- */
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit {{
     background-color: {c["bg_alt"]};
